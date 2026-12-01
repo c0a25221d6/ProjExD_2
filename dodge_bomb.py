@@ -1,83 +1,118 @@
-import os
 import random
-import sys
+from pathlib import Path
+
 import pygame as pg
 
 
 WIDTH, HEIGHT = 1100, 650
+FIG_DIR = Path(__file__).resolve().parent / "fig"
 DELTA = {
     pg.K_UP: (0, -5),
-    pg.K_DOWN: (0, +5),
+    pg.K_DOWN: (0, 5),
     pg.K_LEFT: (-5, 0),
-    pg.K_RIGHT: (+5, 0),
+    pg.K_RIGHT: (5, 0),
 }
-os.chdir(os.path.dirname(os.path.abspath(__file__)))
 
 
-def check_bound(obj_rct: pg.Rect) -> tuple[bool, bool]:
-    """
-    引数: こうかとんRectかばくだんRect
-    戻り値: タプル（横方向判定結果, 縦方向判定結果）
-    画面内ならTrue, 画面外ならFalse
-    """
-    yoko, tate = True, True
-    if obj_rct.left < 0 or WIDTH < obj_rct.right:  # 横方向判定
-        yoko = False
-    if obj_rct.top < 0 or HEIGHT < obj_rct.bottom:  # 縦方向判定
-        tate = False
-    return yoko, tate
+def check_bound(rect: pg.Rect) -> tuple[bool, bool]:
+    """横と縦の順に、矩形が画面内に収まっているかを返す。"""
+    return (
+        0 <= rect.left and rect.right <= WIDTH,
+        0 <= rect.top and rect.bottom <= HEIGHT,
+    )
 
 
-def main():
-    pg.display.set_caption("逃げろ！こうかとん")
-    screen = pg.display.set_mode((WIDTH, HEIGHT))
-    bg_img = pg.image.load("fig/pg_bg.jpg")
-    kk_img = pg.transform.rotozoom(pg.image.load("fig/3.png"), 0, 0.9)
-    kk_rct = kk_img.get_rect()
-    kk_rct.center = 300, 200
+def spawn_bomb(image: pg.Surface, bird_rect: pg.Rect) -> pg.Rect:
+    """こうかとんの開始位置から少し離れた、画面内の位置を選ぶ。"""
+    safe_area = bird_rect.inflate(100, 100)
+    rect = image.get_rect()
+    while True:
+        rect.x = random.randint(0, WIDTH - rect.width)
+        rect.y = random.randint(0, HEIGHT - rect.height)
+        if not rect.colliderect(safe_area):
+            return rect
 
-    bb_img = pg.Surface((20, 20))  # 爆弾用の空Surface
-    pg.draw.circle(bb_img, (255, 0, 0), (10, 10), 10)  # 赤い円を描画
-    bb_img.set_colorkey((0, 0, 0))  # 四隅の黒を透過
-    bb_rct = bb_img.get_rect()  # 爆弾Rect
-    bb_rct.center = random.randint(10, WIDTH - 10), random.randint(10, HEIGHT - 10)
-    vx, vy = +5, +5  # 爆弾の移動速度
+
+def gameover(screen: pg.Surface) -> None:
+    """画面を暗くし、泣くこうかとんと終了メッセージを5秒間表示する。"""
+    overlay = pg.Surface(screen.get_size(), pg.SRCALPHA)
+    overlay.fill((0, 0, 0, 200))
+    screen.blit(overlay, (0, 0))
+
+    text = pg.font.Font(None, 80).render("Game Over", True, "white")
+    text_rect = text.get_rect(center=screen.get_rect().center)
+    crying_bird = pg.image.load(FIG_DIR / "8.png").convert_alpha()
+    screen.blit(text, text_rect)
+    screen.blit(
+        crying_bird,
+        crying_bird.get_rect(midright=(text_rect.left - 20, text_rect.centery)),
+    )
+    screen.blit(
+        crying_bird,
+        crying_bird.get_rect(midleft=(text_rect.right + 20, text_rect.centery)),
+    )
+    pg.display.update()
 
     clock = pg.time.Clock()
-    tmr = 0
+    end_time = pg.time.get_ticks() + 5000
+    while pg.time.get_ticks() < end_time:
+        if any(event.type == pg.QUIT for event in pg.event.get()):
+            return
+        clock.tick(30)
+
+
+def main() -> None:
+    """矢印キーの入力を処理しながらゲーム画面を更新する。"""
+    pg.display.set_caption("逃げろ！こうかとん")
+    screen = pg.display.set_mode((WIDTH, HEIGHT))
+    background = pg.image.load(FIG_DIR / "pg_bg.jpg")
+    bird_image = pg.transform.rotozoom(pg.image.load(FIG_DIR / "3.png"), 0, 0.9)
+    bird_rect = bird_image.get_rect(center=(300, 200))
+
+    bomb_image = pg.Surface((20, 20))
+    pg.draw.circle(bomb_image, (255, 0, 0), (10, 10), 10)
+    bomb_image.set_colorkey((0, 0, 0))
+    bomb_rect = spawn_bomb(bomb_image, bird_rect)
+    vx, vy = 5, 5
+
+    clock = pg.time.Clock()
     while True:
         for event in pg.event.get():
             if event.type == pg.QUIT:
                 return
-        if kk_rct.colliderect(bb_rct):  # こうかとんと爆弾が衝突したら
+
+        pressed = pg.key.get_pressed()
+        dx, dy = 0, 0
+        for key, (step_x, step_y) in DELTA.items():
+            if pressed[key]:
+                dx += step_x
+                dy += step_y
+        next_bird = bird_rect.move(dx, dy)
+        if all(check_bound(next_bird)):
+            bird_rect = next_bird
+
+        inside_x, inside_y = check_bound(bomb_rect.move(vx, vy))
+        if not inside_x:
+            vx = -vx
+        if not inside_y:
+            vy = -vy
+        bomb_rect.move_ip(vx, vy)
+
+        screen.blit(background, (0, 0))
+        screen.blit(bird_image, bird_rect)
+        screen.blit(bomb_image, bomb_rect)
+
+        if bird_rect.colliderect(bomb_rect):
+            gameover(screen)
             return
-        screen.blit(bg_img, [0, 0])
 
-        key_lst = pg.key.get_pressed()
-        sum_mv = [0, 0]
-        for key, mv in DELTA.items():
-            if key_lst[key]:
-                sum_mv[0] += mv[0]
-                sum_mv[1] += mv[1]
-        kk_rct.move_ip(sum_mv)
-        if check_bound(kk_rct) != (True, True):
-            kk_rct.move_ip(-sum_mv[0], -sum_mv[1])
-        screen.blit(kk_img, kk_rct)
-
-        bb_rct.move_ip(vx, vy)
-        yoko, tate = check_bound(bb_rct)
-        if not yoko:
-            vx *= -1
-        if not tate:
-            vy *= -1
-        screen.blit(bb_img, bb_rct)
         pg.display.update()
-        tmr += 1
         clock.tick(50)
 
 
 if __name__ == "__main__":
     pg.init()
-    main()
-    pg.quit()
-    sys.exit()
+    try:
+        main()
+    finally:
+        pg.quit()
