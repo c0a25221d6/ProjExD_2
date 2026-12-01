@@ -22,7 +22,15 @@ def check_bound(rect: pg.Rect) -> tuple[bool, bool]:
 
 
 def spawn_bomb(image: pg.Surface, bird_rect: pg.Rect) -> pg.Rect:
-    """こうかとんの開始位置から少し離れた、画面内の位置を選ぶ。"""
+    """こうかとんの開始位置から少し離れた、画面内の位置を選ぶ。
+
+    引数:
+        image: 爆弾のSurface画像。
+        bird_rect: こうかとんの初期位置とサイズを表すRect。
+
+    戻り値:
+        こうかとんの周囲（安全圏）を避けて配置された爆弾のRect。
+    """
     safe_area = bird_rect.inflate(100, 100)
     rect = image.get_rect()
     while True:
@@ -122,7 +130,7 @@ def main() -> None:
         velocity = advance_bomb(bomb_rect, velocity, speed_factors[level])
 
         screen.blit(background, (0, 0))
-        if bird_rect.colliderect(bomb_rect):   
+        if bird_rect.colliderect(bomb_rect):
             gameover(screen)
             return
         screen.blit(bird_image, bird_rect)
