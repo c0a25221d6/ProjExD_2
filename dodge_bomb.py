@@ -122,7 +122,7 @@ def main() -> None:
         velocity = advance_bomb(bomb_rect, velocity, speed_factors[level])
 
         screen.blit(background, (0, 0))
-        if bird_rect.colliderect(bomb_rect):
+        if bird_rect.colliderect(bomb_rect):   
             gameover(screen)
             return
         screen.blit(bird_image, bird_rect)
